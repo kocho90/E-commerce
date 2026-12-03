@@ -2,8 +2,8 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { dashboardPathForRole, normalizeMarketplaceRole } from '../Auth/authApi';
 
 export default function ProtectedRoute({ allowedRoles, children }) {
-  const token = localStorage.getItem('jwt_token') || localStorage.getItem('token');
-  const storedUser = localStorage.getItem('user_data') || localStorage.getItem('carebox_user');
+  const token = localStorage.getItem('jwt_token') || sessionStorage.getItem('jwt_token') || localStorage.getItem('token');
+  const storedUser = localStorage.getItem('user_data') || localStorage.getItem('carebox_user') || sessionStorage.getItem('user_data');
   let user;
   try {
     user = storedUser ? JSON.parse(storedUser) : null;

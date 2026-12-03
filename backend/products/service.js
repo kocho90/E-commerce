@@ -20,7 +20,7 @@ async function getById(id) {
     return Product.findOne({ _id: id, isActive: true }).populate('category', 'name');
 }
 
-async function create(data) {
+async function create(data, vendorId = null) {
     const quantity = data.quantity === undefined ? 0 : data.quantity;
     if (!Number.isInteger(quantity) || quantity < 0) {
         throw new HttpError(400, 'Quantity must be a non-negative whole number');
@@ -32,23 +32,29 @@ async function create(data) {
         name: data.name,
         description: data.description,
         category: data.category || null,
+        vendorId,
+        productType: data.productType === 'service' ? 'service' : 'physical',
         price: data.price,
         imageUrl: data.imageUrl
     });
-    await Inventory.create({ productId: product._id, quantity });
+    if (product.productType === 'physical') await Inventory.create({ productId: product._id, quantity });
     return product;
 }
 
-async function update(id, data) {
+async function update(id, data, vendorId = null) {
+    const filter = { _id: id, isActive: true };
+    if (vendorId) filter.vendorId = vendorId;
     return Product.findOneAndUpdate(
-        { _id: id, isActive: true },
-        { $set: { name: data.name, description: data.description, category: data.category, price: data.price, imageUrl: data.imageUrl } },
+        filter,
+        { $set: { name: data.name, description: data.description, category: data.category, productType: data.productType, price: data.price, imageUrl: data.imageUrl } },
         { new: true, runValidators: true }
     );
 }
 
-async function archive(id) {
-    return Product.findOneAndUpdate({ _id: id, isActive: true }, { $set: { isActive: false } }, { new: true });
+async function archive(id, vendorId = null) {
+    const filter = { _id: id, isActive: true };
+    if (vendorId) filter.vendorId = vendorId;
+    return Product.findOneAndUpdate(filter, { $set: { isActive: false } }, { new: true });
 }
 
 module.exports = { list, getById, create, update, archive };

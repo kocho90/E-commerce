@@ -1,147 +1,133 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { ArrowRight, Camera, CirclePlay, Heart, Menu, Search, ShoppingBag, UsersRound, X } from 'lucide-react'
+import { ArrowRight, Heart, Menu, Search, ShoppingBag, UserRound, X } from 'lucide-react'
 import { useStore } from '../store/store.js'
 
-const navItems = [
-  ['Discover', '/', '✦'],
-  ['All products', '/products', '▦'],
-  ['Categories', '/categories', '◈'],
-  ['My orders', '/orders', '↗'],
+const navigation = [
+  ['Home', '/home'],
+  ['Shop', '/products'],
+  ['Categories', '/categories'],
+  ['About us', '/about'],
+  ['Contact', '/contact'],
 ]
 
 function StoreLayout() {
-  const { cartCount } = useStore()
+  const { cartCount, wishlistCount, categories } = useStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [newsletterMessage, setNewsletterMessage] = useState('')
-  const [footerInfo, setFooterInfo] = useState('')
+  const [signedIn, setSignedIn] = useState(false)
   const navigate = useNavigate()
+  const navigationItems = signedIn
+    ? navigation
+    : navigation.map(([label, path]) => [label, path === '/home' ? '/' : path])
+
+  useEffect(() => {
+    const updateAuthState = () => setSignedIn(Boolean(localStorage.getItem('jwt_token') || sessionStorage.getItem('jwt_token') || localStorage.getItem('token')))
+    updateAuthState()
+    window.addEventListener('auth:changed', updateAuthState)
+    return () => window.removeEventListener('auth:changed', updateAuthState)
+  }, [])
 
   const search = (event) => {
     event.preventDefault()
-    navigate(`/search?q=${encodeURIComponent(query)}`)
+    navigate(`/search?q=${encodeURIComponent(query.trim())}`)
     setMenuOpen(false)
   }
 
-  const subscribeToNewsletter = (event) => {
-    event.preventDefault()
-    setNewsletterMessage('Thanks for your interest! Newsletter sign-up is not connected yet.')
-    event.currentTarget.reset()
+  const closeMenu = () => setMenuOpen(false)
+
+  const logout = () => {
+    localStorage.removeItem('jwt_token')
+    sessionStorage.removeItem('jwt_token')
+    localStorage.removeItem('token')
+    localStorage.removeItem('user_data')
+    sessionStorage.removeItem('user_data')
+    localStorage.removeItem('carebox_user')
+    window.dispatchEvent(new Event('auth:changed'))
+    navigate('/login', { replace: true })
   }
 
   return (
     <div className="store-app">
       <header className="store-header">
-        <button className="icon-button mobile-menu-button" type="button" aria-label="Toggle menu" onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
-        <Link to="/" className="store-brand"><span className="brand-mark">K</span> Kocho<span className="brand-dot">.</span></Link>
-        <form className="header-search" onSubmit={search}>
-          <Search size={17} />
-          <input aria-label="Search products" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for something lovely..." />
-          <button type="submit">Search</button>
-        </form>
-        <div className="header-actions">
-          <NavLink className="header-icon" to="/reviews/new" aria-label="Write a review"><Heart size={20} /></NavLink>
-          <NavLink className="header-icon cart-icon" to="/cart" aria-label={`Shopping bag, ${cartCount} items`}><ShoppingBag size={20} />{cartCount > 0 && <span>{cartCount}</span>}</NavLink>
-          <NavLink className="account-link" to="/account"><span className="avatar">A</span><span>My account</span></NavLink>
+        <Link to={signedIn ? '/home' : '/'} className="store-brand" aria-label="Kocho E-Commerce home" onClick={closeMenu}>
+          <span className="brand-mark">K</span>
+          <span className="brand-copy"><strong>KOCHO</strong><small>E-COMMERCE</small></span>
+        </Link>
+
+        <nav className={`store-navigation${menuOpen ? ' store-navigation-open' : ''}`} aria-label="Main navigation">
+          {navigationItems.map(([label, path]) => (
+            <NavLink key={path} to={path} end={path === '/'} onClick={closeMenu} className={({ isActive }) => `store-nav-link${isActive ? ' active' : ''}`}>
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="store-header-actions">
+          <form className="header-search" onSubmit={search} role="search">
+            <Search size={17} aria-hidden="true" />
+            <input aria-label="Search products" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" />
+            <button type="submit" aria-label="Submit product search"><ArrowRight size={16} /></button>
+          </form>
+          <NavLink className="header-icon" to="/wishlist" aria-label={`Wishlist, ${wishlistCount} saved products`}>
+            <Heart size={20} />
+            {wishlistCount > 0 && <span className="header-count">{wishlistCount}</span>}
+          </NavLink>
+          <NavLink className="header-icon cart-icon" to="/cart" aria-label={`Shopping cart, ${cartCount} items`}>
+            <ShoppingBag size={20} />
+            {cartCount > 0 && <span className="header-count">{cartCount}</span>}
+          </NavLink>
+          <Link className="account-link" to={signedIn ? '/account' : '/login'}>
+            <UserRound size={17} />
+            <span>{signedIn ? 'Account' : 'Sign in'}</span>
+          </Link>
+          {!signedIn && <Link className="header-signup" to="/register">Sign up</Link>}
+          {signedIn && <button className="header-icon header-logout" type="button" onClick={logout} aria-label="Sign out">Sign out</button>}
         </div>
+
+        <button className="mobile-menu-button" type="button" aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
+          {menuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
       </header>
-      <div className="store-body">
-        <aside className={`store-sidebar ${menuOpen ? 'store-sidebar-open' : ''}`}>
-          <p className="sidebar-label">YOUR SPACE</p>
-          <nav className="sidebar-nav" aria-label="Main navigation">
-            {navItems.map(([label, path, icon]) => (
-              <NavLink key={path} to={path} end={path === '/'} onClick={() => setMenuOpen(false)} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
-                <span className="sidebar-nav-icon">{icon}</span>{label}
-              </NavLink>
-            ))}
-          </nav>
-          <p className="sidebar-label category-label">SHOP BY CATEGORY</p>
-          <nav className="category-nav" aria-label="Product categories">
-            {['Home & Living', 'Accessories', 'Stationery'].map((category, index) => (
-              <NavLink key={category} to={`/categories?category=${encodeURIComponent(category)}`} onClick={() => setMenuOpen(false)} className="category-link">
-                <span className={`category-dot category-dot-${index}`} />{category}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="sidebar-help">
-            <span className="help-sparkle">✳</span>
-            <strong>Need a hand?</strong>
-            <p>Our friendly team is one message away.</p>
-            <Link to="/contact">Get in touch <span>→</span></Link>
-          </div>
-          <div className="sidebar-footer"><Link to="/about">About us</Link><span>·</span><Link to="/contact">Contact</Link></div>
-        </aside>
-        <main className="store-main"><Outlet /></main>
-      </div>
+
+      <main className="store-main"><Outlet /></main>
+
       <footer className="store-footer">
         <div className="footer-main">
           <section className="footer-brand">
-            <Link to="/" className="store-brand"><span className="brand-mark">K</span> Kocho<span className="brand-dot">.</span></Link>
-            <p>Thoughtful everyday finds, made to bring a little more joy to your home and routine.</p>
-            <div className="footer-socials" aria-label="Social media">
-              <a href="https://www.instagram.com/" aria-label="Instagram" target="_blank" rel="noreferrer"><Camera size={18} /></a>
-              <a href="https://www.facebook.com/" aria-label="Facebook" target="_blank" rel="noreferrer"><UsersRound size={18} /></a>
-              <a href="https://www.youtube.com/" aria-label="YouTube" target="_blank" rel="noreferrer"><CirclePlay size={18} /></a>
-            </div>
+            <Link to={signedIn ? '/home' : '/'} className="store-brand">
+              <span className="brand-mark">K</span>
+              <span className="brand-copy"><strong>KOCHO</strong><small>E-COMMERCE</small></span>
+            </Link>
+            <p>Discover products, explore the catalog, and shop with Kocho E-Commerce.</p>
           </section>
+
+          <nav className="footer-links" aria-label="Quick links">
+            <h2>Explore</h2>
+            <Link to="/products">Shop all products</Link>
+            <Link to="/categories">All categories</Link>
+            <Link to="/about">About Kocho</Link>
+            <Link to="/contact">Contact</Link>
+          </nav>
+
+          <nav className="footer-links" aria-label="Product categories">
+            <h2>Categories</h2>
+            {categories.slice(0, 5).map((category) => <Link key={category._id || category.name} to={`/products?category=${encodeURIComponent(category.name)}`}>{category.name}</Link>)}
+            {categories.length > 5 && <Link to="/categories">View all categories</Link>}
+          </nav>
 
           <nav className="footer-links" aria-label="Customer support">
-            <h2>Need a hand?</h2>
-            <Link to="/contact">Customer support</Link>
-            <Link to="/track-order">Track your order</Link>
-            <a href="#footer-faq" onClick={() => setFooterInfo('faq')}>Frequently asked questions</a>
+            <h2>Customer support</h2>
+            <Link to="/contact">Get in touch</Link>
+            <Link to="/track-order">Track an order</Link>
+            <Link to="/orders">My orders</Link>
+            <Link to="/account">My account</Link>
           </nav>
-
-          <nav className="footer-links" aria-label="Shopping information">
-            <h2>Good to know</h2>
-            <a href="#footer-shipping" onClick={() => setFooterInfo('shipping')}>Shipping &amp; returns</a>
-            <Link to="/about">About Kocho</Link>
-            <Link to="/contact">Contact us</Link>
-          </nav>
-
-          <section className="footer-newsletter">
-            <h2>A little joy in your inbox</h2>
-            <p>Sign up for lovely finds, new arrivals, and occasional good things.</p>
-            <form className="newsletter-form" onSubmit={subscribeToNewsletter}>
-              <label className="visually-hidden" htmlFor="footer-newsletter-email">Email address</label>
-              <input id="footer-newsletter-email" type="email" placeholder="Your email address" required />
-              <button type="submit" aria-label="Sign up for newsletter"><ArrowRight size={18} /></button>
-            </form>
-            <p className="newsletter-message" aria-live="polite">{newsletterMessage}</p>
-          </section>
         </div>
 
-        <details
-          className="footer-info"
-          id="footer-shipping"
-          open={footerInfo === 'shipping'}
-          onToggle={(event) => {
-            if (event.currentTarget.open) setFooterInfo('shipping')
-            else if (footerInfo === 'shipping') setFooterInfo('')
-          }}
-        >
-          <summary>Shipping &amp; returns policy</summary>
-          <p>Shipping is free on orders over $50; orders below $50 have a $6 shipping charge. Orders can be returned within 30 days. For help with an order, <Link to="/contact">contact our team</Link>.</p>
-        </details>
-        <details
-          className="footer-info"
-          id="footer-faq"
-          open={footerInfo === 'faq'}
-          onToggle={(event) => {
-            if (event.currentTarget.open) setFooterInfo('faq')
-            else if (footerInfo === 'faq') setFooterInfo('')
-          }}
-        >
-          <summary>Frequently asked questions</summary>
-          <p><strong>How much is shipping?</strong> Shipping is free over $50 and $6 for smaller orders. <strong>Can I track my order?</strong> Visit <Link to="/track-order">Track your order</Link>. <strong>Can I return an item?</strong> Returns are accepted within 30 days; <Link to="/contact">get in touch</Link> for help.</p>
-        </details>
-
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} Kocho. Made for the little things.</span>
-          <Link to="/">Back to top <span aria-hidden="true">↑</span></Link>
+          <span>© {new Date().getFullYear()} KOCHO E-COMMERCE</span>
+          <Link to="/products">Browse the catalog <ArrowRight size={14} /></Link>
         </div>
       </footer>
     </div>

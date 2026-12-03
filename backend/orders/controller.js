@@ -2,12 +2,12 @@ const service = require('./service');
 const HttpError = require('../utils/HttpError');
 
 exports.list = async (req, res) => {
-    const orders = await service.list(req.user.id, req.user.role === 'admin');
+    const orders = await service.list(req.user.id, ['admin', 'super_admin'].includes(req.user.role));
     res.json({ orders });
 };
 
 exports.get = async (req, res, next) => {
-    const order = await service.getById(req.params.id, req.user.id, req.user.role === 'admin');
+    const order = await service.getById(req.params.id, req.user.id, ['admin', 'super_admin'].includes(req.user.role));
     if (!order) return next(new HttpError(404, 'Order not found'));
     return res.json({ order });
 };

@@ -1,9 +1,17 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, Code2, Mail, MessageCircle, Minus, Plus, Printer, Star, Trash2 } from 'lucide-react'
-import { products, useStore } from '../store/store.js'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowRight, ArrowUpRight, Check, ChevronRight, Code2, Heart, Headphones, Mail, MessageCircle, Minus, PackageCheck, Plus, Printer, ShieldCheck, Sparkles, Star, Trash2 } from 'lucide-react'
+import { useStore } from '../store/store.js'
+import { BACKEND_URL } from '../Auth/authApi.js'
+import PaymentHistory from '../payment/PaymentHistory.jsx'
 
-const money = (amount) => `$${amount.toFixed(2)}`
+const money = (amount) => `KES ${Number(amount).toLocaleString('en-KE', { maximumFractionDigits: 2 })}`
+const normalizePaymentPhone = (value) => {
+  const digits = String(value || '').replace(/\D/g, '')
+  if (digits.startsWith('254')) return digits
+  if (digits.startsWith('0')) return `254${digits.slice(1)}`
+  return `254${digits}`
+}
 
 function PageTitle({ eyebrow, title, description, action }) {
   return (
@@ -19,19 +27,40 @@ function PageTitle({ eyebrow, title, description, action }) {
 }
 
 function ProductCard({ product }) {
-  const { addToCart } = useStore()
+  const { addToCart, wishlist, toggleWishlist } = useStore()
+  const navigate = useNavigate()
+  const isSaved = wishlist.includes(product.id)
+  const requireAuthentication = () => {
+    const token = localStorage.getItem('jwt_token') || sessionStorage.getItem('jwt_token') || localStorage.getItem('token')
+    if (!token) {
+      navigate('/login', { replace: false })
+      return false
+    }
+    return true
+  }
   return (
     <article className="product-card">
-      <Link to={`/products/${product.id}`} className="product-image" style={{ '--product-tint': product.color }}>
-        <span className="product-emoji" aria-hidden="true">{product.icon}</span>
-        <span className="product-badge">Bestseller</span>
-        <span className="quick-view">View item <ArrowUpRight size={14} /></span>
-      </Link>
+      <div className="product-image" style={{ '--product-tint': product.color }}>
+        <Link to={`/products/${product.id}`} aria-label={`View ${product.name}`}>
+          {product.imageUrl ? <img className="product-emoji" src={product.imageUrl} alt={product.name} loading="lazy" /> : <span className="product-emoji" aria-hidden="true">{product.icon}</span>}
+        </Link>
+        <button className={`product-save${isSaved ? ' is-saved' : ''}`} type="button" aria-label={isSaved ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`} aria-pressed={isSaved} onClick={() => {
+          if (requireAuthentication()) toggleWishlist(product.id)
+        }}>
+          <Heart size={17} fill={isSaved ? 'currentColor' : 'none'} />
+        </button>
+        <Link className="quick-view" to={`/products/${product.id}`}>View item <ArrowUpRight size={14} /></Link>
+      </div>
       <div className="product-info">
         <p className="product-category">{product.category}</p>
         <Link to={`/products/${product.id}`} className="product-name">{product.name}</Link>
-        <div className="product-bottom"><span className="product-rating"><Star size={13} fill="currentColor" /> {product.rating} <span>({product.reviews})</span></span><strong>{money(product.price)}</strong></div>
-        <button className="add-button" type="button" onClick={() => addToCart(product)}>Add to bag <Plus size={15} /></button>
+        <div className="product-bottom">{product.rating > 0 && <span className="product-rating"><Star size={13} fill="currentColor" /> {product.rating} {product.reviews > 0 && <span>({product.reviews})</span>}</span>}<strong>{money(product.price)}</strong></div>
+        <div className="product-card-actions">
+          <Link className="product-view-link" to={`/products/${product.id}`}>View product</Link>
+          <button className="add-button" type="button" onClick={() => {
+            if (requireAuthentication()) addToCart(product)
+          }} aria-label={`Add ${product.name} to cart`}><Plus size={15} /></button>
+        </div>
       </div>
     </article>
   )
@@ -43,26 +72,83 @@ function ProductGrid({ items }) {
 }
 
 export function Home() {
+  const { products, categories, productsLoading, productsError, categoriesError } = useStore()
+  const heroProduct = products.find((product) => product.imageUrl)
   return (
-    <div className="page-content">
-      <section className="hero-panel">
-        <div className="hero-copy"><span className="hero-tag"><span /> LITTLE THINGS, BIG JOY</span><h1>Find your new<br />favorite <em>thing.</em></h1><p>Thoughtful everyday finds, made to bring a little more joy to your home and routine.</p><Link to="/products" className="button button-dark">Explore the collection <ArrowRight size={17} /></Link><div className="hero-social"><span className="avatar-stack"><b>M</b><b>J</b><b>A</b></span><span>Loved by <strong>2,400+</strong> happy customers</span></div></div>
-        <div className="hero-art" aria-label="A curated collection of home goods"><div className="art-sun" /><div className="art-card art-card-main"><span>✿</span><b>make room<br />for joy</b><small>little moments matter</small></div><div className="art-object art-mug">☕</div><div className="art-object art-flower">🌼</div><div className="art-note">MADE FOR YOUR EVERYDAY <span>↗</span></div></div>
-      </section>
-      <section className="portfolio-intro">
-        <div className="portfolio-intro-icon"><Code2 size={22} /></div>
-        <div>
-          <p className="eyebrow">MEET THE DEVELOPER</p>
-          <h2>Hi, I'm Adudu Kocho.</h2>
-          <p>I am a software developer with experience in both frontend and backend development. I specialize in building responsive and functional web applications, connecting frontend interfaces with backend systems to deliver complete software solutions.</p>
-          <Link to="/about" className="text-link">More about me <ArrowRight size={16} /></Link>
+    <div className="page-content landing-page">
+      <section className="landing-hero">
+        <div className="landing-hero-copy">
+          <p className="eyebrow">KOCHO E-COMMERCE <span className="hero-live-dot" /> YOUR EVERYDAY, DISCOVERED</p>
+          <h1>Discover More.<br />Shop Smarter.<br /><span>Live Better.</span></h1>
+          <p className="landing-hero-description">Welcome to Kocho E-Commerce, your destination for quality products, affordable prices, and a convenient online shopping experience.</p>
+          <div className="landing-hero-actions">
+            <Link to="/products" className="button button-primary">Shop now <ArrowRight size={17} /></Link>
+            <Link to="/categories" className="button button-outline">Explore categories <ArrowUpRight size={16} /></Link>
+          </div>
+          <div className="landing-hero-note"><span className="hero-note-icon"><ShieldCheck size={17} /></span><span>Browse the live catalog and shop at your pace.</span></div>
+        </div>
+        <div className="landing-hero-visual" aria-label={heroProduct ? `Featured product: ${heroProduct.name}` : 'Kocho product collection'}>
+          <div className="hero-orbit hero-orbit-one" />
+          <div className="hero-orbit hero-orbit-two" />
+          <div className="hero-product-card">
+            {heroProduct?.imageUrl ? <img src={heroProduct.imageUrl} alt={heroProduct.name} fetchPriority="high" /> : <div className="hero-product-placeholder"><span>K</span></div>}
+            <div className="hero-product-caption">
+              <span><small>FROM THE LIVE CATALOG</small><strong>{heroProduct?.name || 'Explore the collection'}</strong></span>
+              {heroProduct && <b>{money(heroProduct.price)}</b>}
+            </div>
+          </div>
+          <div className="hero-floating-label"><span /> Product discovery, made easy</div>
+          <div className="hero-visual-index">01 <span>/</span> SHOP KOCHO</div>
         </div>
       </section>
-      <section className="home-section">
-        <div className="section-heading"><div><p className="eyebrow">A FEW GOOD THINGS</p><h2>Customer favorites</h2></div><Link to="/products" className="text-link">View all products <ArrowRight size={16} /></Link></div>
-        <ProductGrid items={products.slice(0, 4)} />
+
+      <section className="landing-categories" aria-labelledby="landing-categories-title">
+        <div className="section-heading landing-section-heading"><div><p className="eyebrow">FIND YOUR NEXT FAVORITE</p><h2 id="landing-categories-title">Shop by category</h2></div><Link to="/categories" className="text-link">All categories <ArrowRight size={16} /></Link></div>
+        {categoriesError && <p className="catalog-error" role="status">Categories couldn't be loaded. {categoriesError}</p>}
+        {categories.length > 0 && <div className="landing-category-grid">{categories.map((category, index) => {
+          const categoryProduct = products.find((product) => product.category === category.name && product.imageUrl)
+          const count = products.filter((product) => product.category === category.name).length
+          return (
+            <Link className={`landing-category-card landing-category-card-${index % 4}`} key={category._id || category.name} to={`/products?category=${encodeURIComponent(category.name)}`}>
+              <span className="landing-category-image">{categoryProduct ? <img src={categoryProduct.imageUrl} alt="" loading="lazy" /> : <span className="category-monogram">{category.name.slice(0, 1)}</span>}</span>
+              <span className="landing-category-copy"><strong>{category.name}</strong><small>{count} {count === 1 ? 'product' : 'products'}</small></span>
+              <ArrowUpRight size={17} />
+            </Link>
+          )
+        })}</div>}
       </section>
-      <section className="promise-strip"><div><span>✳</span><p><strong>Thoughtfully picked</strong><small>Useful things, chosen with care.</small></p></div><div><span>♧</span><p><strong>Made for everyday</strong><small>Good design that feels like you.</small></p></div><div><span>♡</span><p><strong>Here to help</strong><small>Real people, always happy to help.</small></p></div></section>
+
+      <section className="home-section landing-products">
+        <div className="section-heading landing-section-heading"><div><p className="eyebrow">THE KOCHO COLLECTION</p><h2>Featured products</h2></div><Link to="/products" className="text-link">Explore all products <ArrowRight size={16} /></Link></div>
+        {productsLoading ? <p className="catalog-message">Loading the latest products…</p> : productsError ? <p className="catalog-error" role="alert">Products couldn't be loaded. {productsError}</p> : <ProductGrid items={products.slice(0, 4)} />}
+      </section>
+
+      <section className="landing-promo">
+        <div><p className="eyebrow">A BETTER WAY TO SHOP</p><h2>Great Products. Better Prices. Exceptional Shopping.</h2><p>Find something that fits your day in Kocho's growing product collection.</p></div>
+        <Link to="/products" className="button landing-promo-button">Shop the collection <ArrowRight size={17} /></Link>
+      </section>
+
+      <section className="landing-benefits">
+        <div className="section-heading landing-section-heading"><div><p className="eyebrow">THE KOCHO DIFFERENCE</p><h2>Shopping that feels simple.</h2></div></div>
+        <div className="benefit-grid">
+          <article className="benefit-card"><span><PackageCheck size={21} /></span><h3>Quality products</h3><p>Browse items listed in Kocho's active catalog.</p></article>
+          <article className="benefit-card"><span><Sparkles size={21} /></span><h3>Affordable prices</h3><p>See current product prices before adding to your cart.</p></article>
+          <article className="benefit-card"><span><ArrowRight size={21} /></span><h3>Easy shopping</h3><p>Search, explore categories, and manage your cart in one place.</p></article>
+          <article className="benefit-card"><span><Headphones size={21} /></span><h3>Customer support</h3><p>Need help? Reach out through our contact page.</p></article>
+        </div>
+      </section>
+
+      <section className="landing-trust" aria-label="Shopping information">
+        <div><ShieldCheck size={20} /><span><strong>Checkout</strong><small>Continue to the available checkout flow.</small></span></div>
+        <div><PackageCheck size={20} /><span><strong>Order tracking</strong><small>Track orders through your Kocho account.</small></span></div>
+        <div><Headphones size={20} /><span><strong>Support</strong><small>Contact the team if you need assistance.</small></span></div>
+        <Link to="/track-order">Order information <ArrowRight size={15} /></Link>
+      </section>
+
+      <section className="landing-newsletter">
+        <div><p className="eyebrow">THE LATEST FROM KOCHO</p><h2>Stay Updated with Kocho!</h2><p>Subscribe to receive updates about new products, exclusive offers, and exciting shopping deals.</p></div>
+        <div className="newsletter-unavailable"><span>Newsletter sign-up isn't connected yet.</span><Link to="/contact">Contact us instead <ArrowRight size={15} /></Link></div>
+      </section>
     </div>
   )
 }
@@ -78,14 +164,16 @@ export function Contact() {
 }
 
 export function Products() {
+  const { products, categories, productsLoading, productsError } = useStore()
   const [searchParams] = useSearchParams()
   const [category, setCategory] = useState(searchParams.get('category') || 'All items')
   const searchTerm = searchParams.get('q')?.toLowerCase() || ''
   const visible = products.filter((product) => (category === 'All items' || product.category === category) && (!searchTerm || `${product.name} ${product.category}`.toLowerCase().includes(searchTerm)))
-  return <div className="page-content"><PageTitle eyebrow="THE GOOD STUFF" title="All products" description="Useful little things, chosen to make everyday life feel a bit nicer." /><div className="filter-row"><span>{visible.length} lovely finds</span><label className="filter-select"><span className="visually-hidden">Filter products by category</span><select value={category} onChange={(event) => setCategory(event.target.value)}><option>All items</option><option>Home &amp; Living</option><option>Accessories</option><option>Stationery</option></select></label></div><ProductGrid items={visible} /></div>
+  return <div className="page-content"><PageTitle eyebrow="THE KOCHO COLLECTION" title="All products" description="Explore the products currently available in the Kocho catalog." /><div className="filter-row"><span>{visible.length} {visible.length === 1 ? 'product' : 'products'}</span><label className="filter-select"><span className="visually-hidden">Filter products by category</span><select value={category} onChange={(event) => setCategory(event.target.value)}><option>All items</option>{categories.map((item) => <option key={item._id || item.name}>{item.name}</option>)}</select></label></div>{productsLoading ? <p className="catalog-message">Loading products…</p> : productsError ? <p className="catalog-error" role="alert">Products couldn't be loaded. {productsError}</p> : <ProductGrid items={visible} />}</div>
 }
 
 export function Search() {
+  const { products } = useStore()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialQuery = searchParams.get('q') || ''
   const [query, setQuery] = useState(initialQuery)
@@ -95,19 +183,26 @@ export function Search() {
 }
 
 export function Categories() {
+  const { products, categories, categoriesError } = useStore()
   const [searchParams] = useSearchParams()
-  const categories = ['Home & Living', 'Accessories', 'Stationery']
   const selected = searchParams.get('category')
-  return <div className="page-content"><PageTitle eyebrow="FIND YOUR CORNER" title="Shop by category" description="A little something for every space, style, and everyday ritual." /><div className="category-cards">{categories.map((category, index) => <Link className={`category-card category-card-${index}`} key={category} to={`/products?category=${encodeURIComponent(category)}`}><span>{['🏡', '👜', '✏️'][index]}</span><div><strong>{category}</strong><small>{products.filter((product) => product.category === category).length} handpicked finds</small></div><ArrowUpRight size={19} /></Link>)}</div>{selected && <div className="home-section"><div className="section-heading"><h2>{selected}</h2><Link to="/products" className="text-link">All products <ArrowRight size={16} /></Link></div><ProductGrid items={products.filter((product) => product.category === selected)} /></div>}</div>
+  return <div className="page-content"><PageTitle eyebrow="EXPLORE THE CATALOG" title="Shop by category" description="Browse the categories currently available in the Kocho catalog." />{categoriesError && <p className="catalog-error" role="alert">Categories couldn't be loaded. {categoriesError}</p>}<div className="category-cards">{categories.map((category, index) => <Link className={`category-card category-card-${index % 4}`} key={category._id || category.name} to={`/products?category=${encodeURIComponent(category.name)}`}><span>{products.find((product) => product.category === category.name)?.imageUrl ? <img src={products.find((product) => product.category === category.name).imageUrl} alt="" loading="lazy" /> : <span className="category-monogram">{category.name.slice(0, 1)}</span>}</span><div><strong>{category.name}</strong><small>{products.filter((product) => product.category === category.name).length} products</small></div><ArrowUpRight size={19} /></Link>)}</div>{selected && <div className="home-section"><div className="section-heading"><h2>{selected}</h2><Link to="/products" className="text-link">All products <ArrowRight size={16} /></Link></div><ProductGrid items={products.filter((product) => product.category === selected)} /></div>}</div>
+}
+
+export function Wishlist() {
+  const { products, productsLoading, productsError, wishlist } = useStore()
+  const savedProducts = products.filter((product) => wishlist.includes(product.id))
+  return <div className="page-content"><PageTitle eyebrow="SAVED FOR LATER" title="Your wishlist" description="Products you've saved on this device." />{productsLoading ? <p className="catalog-message">Loading saved products…</p> : productsError ? <p className="catalog-error" role="alert">Saved products couldn't be loaded. {productsError}</p> : savedProducts.length ? <ProductGrid items={savedProducts} /> : <div className="empty-state"><Heart size={30} /><h2>Your wishlist is empty</h2><p>Save products you like and they’ll show up here.</p><Link className="button button-primary" to="/products">Browse products <ArrowRight size={16} /></Link></div>}</div>
 }
 
 export function ProductDetails() {
   const { productId } = useParams()
+  const { products } = useStore()
   const product = products.find((item) => item.id === productId)
   const { addToCart } = useStore()
   const [added, setAdded] = useState(false)
   if (!product) return <div className="page-content"><div className="empty-state"><h2>We couldn't find that item.</h2><Link className="button button-primary" to="/products">Back to products</Link></div></div>
-  return <div className="page-content"><div className="breadcrumb"><Link to="/">Home</Link><ChevronRight size={14} /><Link to="/products">Products</Link><ChevronRight size={14} /><span>{product.name}</span></div><section className="detail-layout"><div className="detail-image" style={{ '--product-tint': product.color }}><span>{product.icon}</span><small>THOUGHTFULLY PICKED FOR YOU</small></div><div className="detail-info"><p className="eyebrow">{product.category.toUpperCase()}</p><h1>{product.name}</h1><div className="detail-rating"><span><Star size={15} fill="currentColor" /> {product.rating}</span> <span>({product.reviews} kind reviews)</span></div><strong className="detail-price">{money(product.price)}</strong><p className="detail-description">{product.description}</p><p className="stock-status"><span /> In stock and ready to ship</p><button className="button button-primary detail-add" type="button" onClick={() => { addToCart(product); setAdded(true) }}>{added ? <><Check size={17} /> Added to your bag</> : <>Add to bag <ShoppingBagIcon /></>}</button><p className="shipping-note">♡ &nbsp; Free shipping on orders over $50</p><div className="detail-perks"><span>✓ Easy 30-day returns</span><span>✓ Carefully packed with love</span></div></div></section><section className="home-section"><div className="section-heading"><h2>You might also love</h2></div><ProductGrid items={products.filter((item) => item.id !== product.id).slice(0, 3)} /></section></div>
+  return <div className="page-content"><div className="breadcrumb"><Link to="/">Home</Link><ChevronRight size={14} /><Link to="/products">Products</Link><ChevronRight size={14} /><span>{product.name}</span></div><section className="detail-layout"><div className="detail-image" style={{ '--product-tint': product.color }}>{product.imageUrl ? <img src={product.imageUrl} alt={product.name} /> : <span>{product.icon}</span>}<small>AVAILABLE IN THE KOCHO CATALOG</small></div><div className="detail-info"><p className="eyebrow">{product.category.toUpperCase()} · {product.productType === 'service' ? 'SERVICE' : 'GOODS'}</p><h1>{product.name}</h1>{product.rating > 0 && <div className="detail-rating"><span><Star size={15} fill="currentColor" /> {product.rating}</span> <span>{product.reviews > 0 && `(${product.reviews} reviews)`}</span></div>}<strong className="detail-price">{money(product.price)}</strong><p className="detail-description">{product.description}</p><p className="stock-status"><span /> {product.productType === 'service' ? 'Available to book' : 'View checkout options for this product'}</p><button className="button button-primary detail-add" type="button" onClick={() => { addToCart(product); setAdded(true) }}>{added ? <><Check size={17} /> Added to your bag</> : <>Add to bag <ShoppingBagIcon /></>}</button></div></section><section className="home-section"><div className="section-heading"><h2>You might also like</h2></div><ProductGrid items={products.filter((item) => item.id !== product.id).slice(0, 3)} /></section></div>
 }
 
 function ShoppingBagIcon() {
@@ -116,7 +211,8 @@ function ShoppingBagIcon() {
 
 export function Cart() {
   const { cart, cartTotal, updateQuantity } = useStore()
-  const shipping = cartTotal >= 50 || cartTotal === 0 ? 0 : 6
+  const hasPhysicalItems = cart.some((item) => item.productType !== 'service')
+  const shipping = !hasPhysicalItems || cartTotal >= 5000 || cartTotal === 0 ? 0 : 300
   return <div className="page-content"><PageTitle eyebrow="YOUR LITTLE FINDS" title="Shopping bag" description={`${cart.reduce((total, item) => total + item.quantity, 0)} items in your bag`} /><div className="cart-layout"><section className="cart-items">{cart.length ? cart.map((item) => <article className="cart-item" key={item.id}><div className="cart-item-image" style={{ '--product-tint': item.color }}>{item.icon}</div><div className="cart-item-description"><Link to={`/products/${item.id}`}>{item.name}</Link><span>{item.category}</span><strong>{money(item.price)}</strong></div><div className="quantity-control"><button type="button" aria-label={`Remove one ${item.name}`} onClick={() => updateQuantity(item.id, item.quantity - 1)}><Minus size={14} /></button><span>{item.quantity}</span><button type="button" aria-label={`Add one ${item.name}`} onClick={() => updateQuantity(item.id, item.quantity + 1)}><Plus size={14} /></button></div><button className="remove-button" type="button" aria-label={`Remove ${item.name}`} onClick={() => updateQuantity(item.id, 0)}><Trash2 size={17} /></button></article>) : <div className="empty-state cart-empty"><span>♡</span><h2>Your bag is taking a little break.</h2><p>Find something lovely to bring home.</p><Link to="/products" className="button button-primary">Explore products <ArrowRight size={16} /></Link></div>}<Link className="text-link continue-shopping" to="/products">← Continue shopping</Link></section><aside className="order-summary"><h2>Order summary</h2><div><span>Subtotal</span><strong>{money(cartTotal)}</strong></div><div><span>Shipping</span><strong>{shipping === 0 ? 'Free' : money(shipping)}</strong></div>{cartTotal > 0 && cartTotal < 50 && <p className="shipping-nudge">You're {money(50 - cartTotal)} away from free shipping!</p>}<div className="summary-total"><span>Total</span><strong>{money(cartTotal + shipping)}</strong></div><Link className={`button button-primary checkout-button${cart.length ? '' : ' is-disabled'}`} aria-disabled={!cart.length} to={cart.length ? '/checkout' : '/products'}>Continue to checkout <ArrowRight size={16} /></Link><p className="secure-note">🔒 Secure checkout · Easy 30-day returns</p></aside></div></div>
 }
 
@@ -124,7 +220,7 @@ export function Checkout() {
   const { cart, cartTotal, placeOrder } = useStore()
   const navigate = useNavigate()
   const [error, setError] = useState('')
-  const shipping = cartTotal >= 50 || cartTotal === 0 ? 0 : 6
+  const shipping = cartTotal >= 5000 || cartTotal === 0 ? 0 : 300
   const submit = (event) => {
     event.preventDefault()
     if (!cart.length) { setError('Your bag is empty. Add something before checking out.'); return }
@@ -142,11 +238,37 @@ export function MyOrders() {
 
 export function OrderDetails() {
   const { orderId } = useParams()
-  const { orders } = useStore()
+  const location = useLocation()
+  const { orders, refreshOrders } = useStore()
   const order = orders.find((item) => item.id === orderId)
+  const [paymentPhone, setPaymentPhone] = useState('')
+  const [paymentMessage, setPaymentMessage] = useState(location.state?.paymentMessage || '')
+  const [paymentBusy, setPaymentBusy] = useState(false)
+  const [paymentHistoryRefreshKey, setPaymentHistoryRefreshKey] = useState(0)
+  const retryPayment = async (event) => {
+    event.preventDefault()
+    setPaymentBusy(true)
+    setPaymentMessage('')
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/payments/${orderId}/mpesa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('jwt_token') || localStorage.getItem('token') || ''}` },
+        body: JSON.stringify({ phone: normalizePaymentPhone(paymentPhone) }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || result.error || 'Unable to start M-Pesa payment.')
+      setPaymentMessage(result.message || 'M-Pesa prompt sent. Approve it on your phone.')
+      setPaymentHistoryRefreshKey((key) => key + 1)
+      await refreshOrders()
+    } catch (error) {
+      setPaymentMessage(error.message)
+    } finally {
+      setPaymentBusy(false)
+    }
+  }
   if (!order) return <div className="page-content"><div className="empty-state"><h2>We couldn't find that order.</h2><Link to="/orders" className="button button-primary">Back to my orders</Link></div></div>
   const total = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  return <div className="page-content"><div className="breadcrumb"><Link to="/orders">My orders</Link><ChevronRight size={14} /><span>{order.id}</span></div><PageTitle eyebrow="ORDER DETAILS" title={`Thanks, ${order.details?.name?.split(' ')[0] || 'friend'}!`} description={`Order ${order.id} was placed on ${order.date}.`} action={<span className="status-pill"><span />{order.status}</span>} /><div className="order-detail-layout"><section className="form-card"><h2>Items in your order</h2>{order.items.map((item, index) => <div className="cart-item order-detail-item" key={`${item.id}-${index}`}><div className="cart-item-image" style={{ '--product-tint': item.color }}>{item.icon}</div><div className="cart-item-description"><span className="order-item-name">{item.name}</span><span>Quantity: {item.quantity}</span></div><strong>{money(item.price * item.quantity)}</strong></div>)}<div className="summary-total"><span>Order total</span><strong>{money(total)}</strong></div></section><aside className="form-card address-card"><h2>Shipping to</h2><strong>{order.details?.name || 'Alex Morgan'}</strong><p>{order.details?.address || '24 Market Street'}</p><p>{order.details?.city || 'Portland, OR 97205'}</p><Link className="text-link" to="/track-order">Track your order <ArrowRight size={15} /></Link><Link className="text-link" to="/invoice">View invoice <ArrowRight size={15} /></Link></aside></div></div>
+  return <div className="page-content"><div className="breadcrumb"><Link to="/orders">My orders</Link><ChevronRight size={14} /><span>{order.id}</span></div><PageTitle eyebrow="ORDER DETAILS" title={`Thanks, ${order.details?.name?.split(' ')[0] || 'friend'}!`} description={`Order ${order.id} was placed on ${order.date}.`} action={<span className="status-pill"><span />{order.status}</span>} />{paymentMessage && <div className="inline-notice">{paymentMessage}</div>}<div className="order-detail-layout"><section className="form-card"><h2>Items in your order</h2>{order.items.map((item, index) => <div className="cart-item order-detail-item" key={`${item.id}-${index}`}><div className="cart-item-image" style={{ '--product-tint': item.color }}>{item.imageUrl ? <img src={item.imageUrl} alt="" /> : item.icon}</div><div className="cart-item-description"><span className="order-item-name">{item.name}</span><span>Quantity: {item.quantity}</span></div><strong>{money(item.price * item.quantity)}</strong></div>)}<div className="summary-total"><span>Order total</span><strong>{money(total)}</strong></div></section><aside className="form-card address-card"><h2>Shipping to</h2><strong>{order.details?.name || 'Alex Morgan'}</strong><p>{order.details?.address || '24 Market Street'}</p><p>{order.details?.city || 'Portland, OR 97205'}</p><p>Payment: {order.paymentStatus || 'unpaid'}</p><PaymentHistory orderId={orderId} onOrderUpdated={refreshOrders} refreshKey={paymentHistoryRefreshKey} />{order.status === 'pending' && order.paymentStatus !== 'paid' && <form className="account-form" onSubmit={retryPayment}><label>M-Pesa phone<input type="tel" value={paymentPhone} onChange={(event) => setPaymentPhone(event.target.value)} placeholder="0712 345 678" required /></label><button className="button button-primary" type="submit" disabled={paymentBusy}>{paymentBusy ? 'Starting…' : 'Retry M-Pesa payment'}</button></form>}<button className="text-link" type="button" onClick={() => refreshOrders().catch((error) => setPaymentMessage(error.message))}>Refresh order status</button><Link className="text-link" to="/track-order">Track your order <ArrowRight size={15} /></Link><Link className="text-link" to="/invoice">View invoice <ArrowRight size={15} /></Link></aside></div></div>
 }
 
 export function TrackOrder() {
@@ -192,11 +314,32 @@ export function Addresses() {
 export function ChangePassword() {
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
-  const submit = (event) => { event.preventDefault(); const data = new FormData(event.currentTarget); if (data.get('password') !== data.get('confirm')) { setError('Those passwords do not match. Please try again.'); setSaved(false); return } setError(''); setSaved(true); event.currentTarget.reset() }
+  const submit = async (event) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(event.currentTarget)
+    if (data.get('password') !== data.get('confirm')) { setError('Those passwords do not match. Please try again.'); setSaved(false); return }
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('jwt_token') || localStorage.getItem('token') || ''}` },
+        body: JSON.stringify({ currentPassword: data.get('current'), newPassword: data.get('password') }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || result.error || 'Password update failed.')
+      setError('')
+      setSaved(true)
+      form.reset()
+    } catch (requestError) {
+      setError(requestError.message)
+      setSaved(false)
+    }
+  }
   return <div className="page-content"><PageTitle eyebrow="YOUR ACCOUNT" title="Change password" description="Choose a password that helps keep your account safe." /><div className="account-edit-layout"><AccountNav /><form className="form-card account-form" onSubmit={submit}><h2>Set a new password</h2><label>Current password<input name="current" type="password" required minLength={8} /></label><label>New password<input name="password" type="password" required minLength={8} /></label><label>Confirm new password<input name="confirm" type="password" required minLength={8} /></label><small className="input-hint">Use at least 8 characters.</small>{error && <p className="form-error">{error}</p>}{saved && <p className="form-success"><Check size={16} /> Password updated successfully.</p>}<button className="button button-primary" type="submit">Update password</button></form></div></div>
 }
 
 export function AddReview() {
+  const { products } = useStore()
   const [rating, setRating] = useState(5)
   const [submitted, setSubmitted] = useState(false)
   const [review, setReview] = useState('')

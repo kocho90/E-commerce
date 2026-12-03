@@ -9,16 +9,21 @@ exports.get = async (req, res, next) => {
     return res.json({ product });
 };
 
-exports.create = async (req, res) => res.status(201).json({ product: await service.create(req.body || {}) });
+exports.create = async (req, res) => {
+    const vendorId = req.user.role === 'seller' ? req.user.id : null;
+    res.status(201).json({ product: await service.create(req.body || {}, vendorId) });
+};
 
 exports.update = async (req, res, next) => {
-    const product = await service.update(req.params.id, req.body || {});
+    const vendorId = req.user.role === 'seller' ? req.user.id : null;
+    const product = await service.update(req.params.id, req.body || {}, vendorId);
     if (!product) return next(new HttpError(404, 'Product not found'));
     return res.json({ product });
 };
 
 exports.remove = async (req, res, next) => {
-    const product = await service.archive(req.params.id);
+    const vendorId = req.user.role === 'seller' ? req.user.id : null;
+    const product = await service.archive(req.params.id, vendorId);
     if (!product) return next(new HttpError(404, 'Product not found'));
     return res.json({ message: 'Product archived', product });
 };

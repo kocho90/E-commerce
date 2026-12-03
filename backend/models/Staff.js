@@ -25,6 +25,21 @@ const staffSchema = new mongoose.Schema({
     checkedIn: {
         type: Boolean,
         default: false
+    },
+    passwordResetTokenHash: {
+        type: String,
+        select: false,
+        default: null
+    },
+    passwordResetExpires: {
+        type: Date,
+        select: false,
+        default: null
+    },
+    phone: {
+        type: String,
+        default: '',
+        trim: true
     }
 });
 

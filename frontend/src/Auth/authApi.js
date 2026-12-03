@@ -253,7 +253,7 @@ export function dashboardPathForRole(role) {
   const normalizedRole = normalizeMarketplaceRole(role);
 
   if (normalizedRole === 'admin') return '/admin';
-  if (normalizedRole === 'buyer') return '/buyer';
+  if (normalizedRole === 'buyer' || normalizedRole === 'customer') return '/home';
   if (normalizedRole === 'seller') return '/seller';
   return '/login';
 }
@@ -263,6 +263,7 @@ export function normalizeMarketplaceRole(role) {
     instructor: 'buyer',
     student: 'seller',
     tutor: 'seller',
+    super_admin: 'admin',
   };
   return legacyRoles[role] || role;
 }

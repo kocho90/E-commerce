@@ -1,7 +1,7 @@
 const service = require('./service');
 const HttpError = require('../utils/HttpError');
 
-exports.list = async (req, res) => res.json({ inventory: await service.list() });
+exports.list = async (req, res) => res.json({ inventory: await service.list(req.user.role === 'seller' ? req.user.id : null) });
 
 exports.get = async (req, res, next) => {
     const inventory = await service.getByProduct(req.params.productId);
@@ -10,6 +10,7 @@ exports.get = async (req, res, next) => {
 };
 
 exports.setQuantity = async (req, res) => {
-    const inventory = await service.setQuantity(req.params.productId, req.body && req.body.quantity);
+    const vendorId = req.user.role === 'seller' ? req.user.id : null;
+    const inventory = await service.setQuantity(req.params.productId, req.body && req.body.quantity, vendorId);
     res.json({ inventory });
 };
